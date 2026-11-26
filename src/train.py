@@ -1,16 +1,15 @@
-from src.dataset_builder import build_dataset
+from src.config import MODEL_PATH, TRAIN_PATH
+from src.dataset_builder import load_dataset
 from src.model_builder import build_model
 
 from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
 
 
 # Load dataset
-x_train, y_train, x_test, y_test = build_dataset()
+x_train, y_train, _ = load_dataset(TRAIN_PATH)
 
 print("Training data:", x_train.shape)
 print("Training labels:", y_train.shape)
-print("Testing data:", x_test.shape)
-print("Testing labels:", y_test.shape)
 
 
 # Build CNN model
@@ -47,6 +46,7 @@ history = model.fit(
 
 
 # Save trained model
-model.save("models/brain_tumor_cnn.keras")
+MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+model.save(MODEL_PATH)
 
 

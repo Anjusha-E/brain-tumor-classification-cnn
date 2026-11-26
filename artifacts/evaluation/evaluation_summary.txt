@@ -3,3 +3,5 @@ Test Accuracy: 0.9511823058128357
 Total Test Images: 1311
 Correct Predictions: 1247
 Misclassified Images: 64
+Test files matching training files: 103
+Accuracy excluding exact training-file matches: 94.87% (1146/1208)

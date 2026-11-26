@@ -1,19 +1,22 @@
 
-from pathlib import Path
 from collections import Counter
+from hashlib import sha256
+from pathlib import Path
 
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from src.dataset_builder import build_dataset
+from src.dataset_builder import load_dataset
 from src.model_loader import get_model
 from sklearn.metrics import confusion_matrix, classification_report
-from src.config import CLASS_TO_LABEL
+from src.config import BASE_DIR, CLASS_TO_LABEL, TEST_PATH, TRAIN_PATH
 
 
 # Create folder to save evaluation results
-evaluation_dir = Path("artifacts/evaluation")
+evaluation_dir = BASE_DIR / "artifacts" / "evaluation"
 evaluation_dir.mkdir(parents=True, exist_ok=True)
 
 
@@ -30,7 +33,7 @@ class_names = [
 
 
 # Load the dataset
-x_train, y_train, x_test, y_test, train_paths, test_paths = build_dataset()
+x_test, y_test, test_paths = load_dataset(TEST_PATH)
 
 
 # Load the trained model
@@ -50,6 +53,29 @@ print("Test Accuracy:", test_accuracy)
 # Make predictions
 y_prob = model.predict(x_test)
 y_pred = y_prob.argmax(axis=1)
+
+# Check exact file overlap without loading the training images into memory.
+train_hashes = {
+    sha256(path.read_bytes()).digest()
+    for class_name in CLASS_TO_LABEL
+    for path in (TRAIN_PATH / class_name).iterdir()
+    if path.is_file()
+}
+unmatched = np.array([
+    sha256(Path(path).read_bytes()).digest() not in train_hashes
+    for path in test_paths
+], dtype=bool)
+unmatched_total = int(unmatched.sum())
+unmatched_correct = int(np.count_nonzero((y_pred == y_test) & unmatched))
+subset_result = (
+    f"{unmatched_correct / unmatched_total:.2%} "
+    f"({unmatched_correct}/{unmatched_total})"
+    if unmatched_total else "Unavailable (all test files match training files)"
+)
+overlap_line = f"Test files matching training files: {len(y_test) - unmatched_total}"
+subset_line = f"Accuracy excluding exact training-file matches: {subset_result}"
+print(overlap_line)
+print(subset_line)
 
 
 # Find indexes of incorrectly predicted images
@@ -78,7 +104,6 @@ for i in wrong_indices[:10]:
 
     plt.title(f"Actual: {actual} | Predicted: {predicted}")
     plt.axis("off")
-    plt.show()
     plt.close()
 
 
@@ -134,7 +159,6 @@ plt.savefig(
     bbox_inches="tight"
 )
 
-plt.show()
 plt.close()
 
 
@@ -171,6 +195,10 @@ with open(
     file.write(f"Total Test Images: {len(y_test)}\n")
     file.write(f"Correct Predictions: {len(y_test) - len(wrong_indices)}\n")
     file.write(f"Misclassified Images: {len(wrong_indices)}\n")
+
+
+    file.write(overlap_line + "\n")
+    file.write(subset_line + "\n")
 
 
 print("\nEvaluation results saved successfully!")

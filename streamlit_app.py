@@ -2,14 +2,18 @@
 # ============================================================
 # BRAIN TUMOR DETECTION 
 # Frontend: Streamlit
-# Backend: FastAPI
 # ============================================================
 
 # Import required libraries
 import streamlit as st
-import requests
+import logging
 from PIL import Image
 from io import BytesIO
+
+from src.inference import InvalidImageError, predict_mri_image
+
+
+logger = logging.getLogger(__name__)
 
 # ------------------------------------------------------------
 # 1. PAGE CONFIGURATION
@@ -21,9 +25,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
-
-# FastAPI prediction endpoint
-API_URL = "http://127.0.0.1:8000/predict"
 
 # ------------------------------------------------------------
 # 2. CUSTOM CSS - DARK NAVY AND TEAL THEME
@@ -238,7 +239,7 @@ with st.sidebar:
     st.markdown("- Pituitary")
 
     st.markdown("---")
-    st.caption("CNN • TensorFlow • FastAPI • Streamlit")
+    st.caption("CNN • TensorFlow • Streamlit")
 
 # ------------------------------------------------------------
 # 4. MRI SCANNER PAGE
@@ -287,7 +288,8 @@ if page == "Classifier":
         uploaded_file = st.file_uploader(
             "Choose file",
             type=["jpg", "jpeg", "png"],
-            key="mri_uploader"
+            key="mri_uploader",
+            on_change=lambda: st.session_state.pop("prediction_result", None)
         )
 
         if uploaded_file is not None:
@@ -302,7 +304,7 @@ if page == "Classifier":
                 st.image(
                     preview_image,
                     caption=f"Selected image: {uploaded_file.name}",
-                    use_container_width=True
+                    width="stretch"
                 )
 
                 st.caption(
@@ -310,94 +312,28 @@ if page == "Classifier":
                     f"{preview_image.width} × {preview_image.height} pixels"
                 )
 
-                # Send the image to the backend when requested
+                # Classify the image when requested
                 if st.button(
                     "Analyze MRI Image",
                     type="primary",
-                    use_container_width=True
+                    width="stretch"
                 ):
 
                     with st.spinner(
                         "Processing image through the CNN model..."
                     ):
 
+                        st.session_state.prediction_result = None
                         try:
-                            # Send the image to the FastAPI prediction endpoint
-                            response = requests.post(
-                                API_URL,
-                                files={
-                                    "file": (
-                                        uploaded_file.name,
-                                        image_bytes,
-                                        uploaded_file.type
-                                    )
-                                },
-                                timeout=60
-                            )
-
-                            # Raise an exception for HTTP errors
-                            response.raise_for_status()
-
-                            # Read the JSON prediction returned by FastAPI
-                            result = response.json()
-
-                            # Validate the essential response fields
-                            predicted_class = result.get("predicted_class")
-                            confidence = float(result.get("confidence"))
-
-                            valid_classes = {
-                                "glioma",
-                                "meningioma",
-                                "notumor",
-                                "pituitary"
-                            }
-
-                            if (
-                                predicted_class not in valid_classes
-                                or not 0 <= confidence <= 100
-                            ):
-                                st.error(
-                                    "The backend returned an invalid prediction."
-                                )
-
-                            else:
-                                # Save the result for display in the result panel
-                                st.session_state.prediction_result = {
-                                    "predicted_class": predicted_class,
-                                    "confidence": confidence
-                                }
-
-                                st.session_state.prediction_filename = (
-                                    uploaded_file.name
-                                )
-
-                                st.success(
-                                    "Analysis completed successfully."
-                                )
-
-                        # Handle an unavailable backend
-                        except requests.exceptions.ConnectionError:
-                            st.error(
-                                "Cannot connect to FastAPI. "
-                                "Start the backend using: "
-                                "uvicorn app:app --reload"
-                            )
-
-                        # Handle a request timeout
-                        except requests.exceptions.Timeout:
-                            st.error(
-                                "The request timed out. Please try again."
-                            )
-
-                        # Handle HTTP and other request errors
-                        except requests.exceptions.RequestException as error:
-                            st.error(f"API request failed: {error}")
-
-                        # Handle an invalid API response
-                        except (ValueError, TypeError):
-                            st.error(
-                                "The backend returned an invalid response."
-                            )
+                            result = predict_mri_image(image_bytes)
+                        except InvalidImageError as error:
+                            st.error(str(error))
+                        except Exception:
+                            logger.exception("MRI prediction failed")
+                            st.error("Prediction failed. Check the Streamlit logs for details.")
+                        else:
+                            st.session_state.prediction_result = result
+                            st.session_state.prediction_filename = uploaded_file.name
 
             # Handle an unreadable image
             except Exception:
@@ -423,7 +359,7 @@ if page == "Classifier":
         )
 
         # Display the latest prediction when available
-        prediction = st.session_state.prediction_result
+        prediction = st.session_state.prediction_result if uploaded_file is not None else None
 
         if prediction is not None:
 
@@ -565,7 +501,6 @@ elif page == "About Project":
     - **Deep Learning:** TensorFlow, Keras, CNN
     - **Image Processing:** OpenCV, NumPy
     - **Frontend:** Streamlit
-    - **Backend API:** FastAPI
     - **Evaluation & Visualization:** Scikit-learn, Matplotlib, Seaborn
     """
     )
@@ -574,13 +509,13 @@ elif page == "About Project":
     st.markdown("### Model Evaluation")
 
     st.metric(
-        label="Reported Test Accuracy",
+        label="Accuracy on Supplied Test Set",
         value="95.12%"
     )
 
     st.caption(
-        "Reported evaluation result from the project's test dataset. "
-        "Performance on other images may differ."
+        "The supplied test set includes 103 images that also appear in the "
+        "training set. See the evaluation report for the score with those images excluded."
     )
 
     # Medical safety disclaimer
@@ -600,7 +535,7 @@ elif page == "About Project":
 st.markdown(
     '<div class="footer">'
     '•&nbsp; BRAIN TUMOR CLASSIFICATION<br>'
-    'Educational deep learning project built with CNN, FastAPI and Streamlit'
+    'Educational deep learning project built with CNN, TensorFlow and Streamlit'
     '</div>',
     unsafe_allow_html=True
 )

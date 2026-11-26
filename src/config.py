@@ -5,8 +5,8 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Dataset Paths
-TRAIN_PATH = "data/brain_tumor_dataset/Training"
-TEST_PATH = "data/brain_tumor_dataset/Testing"
+TRAIN_PATH = BASE_DIR / "data" / "brain_tumor_dataset" / "Training"
+TEST_PATH = BASE_DIR / "data" / "brain_tumor_dataset" / "Testing"
 
 # Model Path
 MODEL_PATH = BASE_DIR / "models" / "brain_tumor_cnn.keras"

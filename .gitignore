@@ -29,3 +29,5 @@ src/practice/
 # OS Files
 .DS_Store
 Thumbs.db
+# Temporary model downloads
+models/*.download

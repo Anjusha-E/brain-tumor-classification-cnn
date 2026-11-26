@@ -1,10 +1,8 @@
-
-
 # Brain MRI Classification System
 
-A deep learning-based image classification application that uses a Convolutional Neural Network (CNN) to classify brain MRI images into four categories: **Glioma, Meningioma, No Tumor, and Pituitary**.
+A deep learning-based image classification application that uses a Convolutional Neural Network (CNN) to classify brain MRI images into four categories: Glioma, Meningioma, No Tumor, and Pituitary.
 
-The application combines TensorFlow and Keras for deep learning, FastAPI for backend image processing and predictions, and Streamlit for an interactive user interface.
+TensorFlow and Keras run the CNN, and Streamlit provides the interactive dashboard.
 
 **Note:** This project is developed for educational and research purposes only. It is not intended for clinical diagnosis or medical decision-making.
 
@@ -14,10 +12,8 @@ The application combines TensorFlow and Keras for deep learning, FastAPI for bac
 - Uses a CNN model built with TensorFlow and Keras.
 - Performs image preprocessing using OpenCV and NumPy.
 - Provides an interactive dashboard using Streamlit.
-- Uses FastAPI to handle image uploads and predictions.
 - Displays the predicted category and confidence score.
 - Automatically downloads the trained model from GitHub Releases if it is not available locally.
-- Verifies the downloaded model using SHA-256 checksum validation.
 - Includes a separate About Project page.
 
 ## Classification Categories
@@ -39,7 +35,6 @@ The model classifies brain MRI images into the following four categories:
 | Deep Learning | TensorFlow, Keras, CNN |
 | Image Processing | OpenCV, NumPy |
 | Frontend | Streamlit |
-| Backend | FastAPI, Uvicorn |
 | Machine Learning Evaluation | Scikit-learn |
 | Data Visualization | Matplotlib, Seaborn |
 | HTTP Requests | Requests |
@@ -47,17 +42,7 @@ The model classifies brain MRI images into the following four categories:
 
 ## Project Architecture
 
-The application follows a client-server architecture.
-
-### Workflow
-
-1. The user uploads a brain MRI image through the Streamlit interface.
-2. Streamlit sends the image to the FastAPI backend.
-3. FastAPI receives and preprocesses the image.
-4. The preprocessed image is passed to the trained CNN model.
-5. The CNN predicts one of the four predefined categories.
-6. FastAPI returns the predicted category and confidence score.
-7. Streamlit displays the prediction result.
+Streamlit reads the uploaded image and runs the CNN in the same process.
 
 ### Model Loading
 
@@ -66,20 +51,14 @@ The trained CNN model is hosted separately in GitHub Releases because of its lar
 The project uses a shared model loader (`src/model_loader.py`) to manage model loading:
 
 1. Checks whether the trained model exists in the local `models/` directory.
-2. Verifies the model's SHA-256 checksum to ensure file integrity.
-3. If the model is missing or its checksum is invalid, downloads a fresh copy from GitHub Releases.
-4. Verifies the downloaded model before saving it to the `models/` directory.
-5. Loads the verified model for prediction.
+2. If the model exists, it loads the local file.
+3. If the model is missing, it downloads the model automatically from GitHub Releases.
+4. Verifies the download against the release SHA-256 checksum and saves it in `models/`.
+5. Loads the model for prediction.
 
-Users do not need to download the model manually. An internet connection is required when the model needs to be downloaded.
+Users do not need to download the model manually.
 
 **Trained Model:** [Download brain_tumor_cnn.keras](https://github.com/Anjusha-E/brain-tumor-classification-cnn/releases/download/v1.0.0/brain_tumor_cnn.keras)
-
-**SHA-256 Checksum:**
-
-```text
-1fd54c4caf4373ac8c6f873512850b73e3c193dcf85dd169f337d219f2d6f00e
-```
 
 ## Dataset Description
 
@@ -140,33 +119,32 @@ The Softmax activation function produces probabilities for the four categories. 
 
 ## Model Evaluation
 
-The trained CNN model was evaluated using the separate testing dataset.
+The trained CNN model was evaluated using the supplied Testing directory.
 
 ### Evaluation Results
 
 | Metric | Result |
 |---|---:|
-| Test Accuracy | 95.12% |
+| Accuracy on supplied test set | 95.12% (1,247 / 1,311) |
+| Accuracy excluding exact training-file matches | 94.87% (1,146 / 1,208) |
 | Test Loss | 0.1954 |
 | Total Test Images | 1,311 |
 | Correct Predictions | 1,247 |
 | Incorrect Predictions | 64 |
 
-The model achieved approximately 95.12% test accuracy, correctly classifying 1,247 out of 1,311 test images.
-
-These results represent performance on the available testing dataset and do not establish clinical reliability. In particular, the model's recall for the glioma class was approximately 88%, meaning some actual glioma images were misclassified during testing.
+The supplied Testing directory contains 103 files that match Training files byte-for-byte. This check covers exact duplicates. Near-duplicates and patient-level overlap were not assessed. On the full supplied test set, the model's recall for the glioma class was approximately 88%, meaning some actual glioma images were misclassified during testing.
 
 ## Project Structure
 
 ```text
 brain-tumor-classification-cnn/
 │
-├── app.py
 ├── streamlit_app.py
 │
 ├── src/
 │   ├── config.py
 │   ├── image_preprocessor.py
+│   ├── inference.py
 │   ├── model_loader.py
 │   ├── dataset_builder.py
 │   ├── model_builder.py
@@ -235,69 +213,33 @@ pip install -r requirements.txt
 
 No manual model download is required.
 
-When the application starts, `src/model_loader.py` checks whether the trained model exists locally. If it is missing or invalid, the model is automatically downloaded from the GitHub Release and saved in the `models/` directory.
+On the first prediction, `src/model_loader.py` checks whether the trained model exists locally. If it is missing, the model is automatically downloaded from the GitHub Release and saved in the `models/` directory.
 
 An internet connection is required for the initial download.
 
 ## Running the Application
 
-The application requires two separate terminals because the frontend and backend run independently.
-
-### 1. Start the FastAPI Backend
-
-Open the first terminal and run:
+Start the dashboard from the project directory.
 
 ```bash
-uvicorn app:app --reload
+python -m streamlit run streamlit_app.py
 ```
 
-Backend URL:
+Open http://localhost:8501, upload a JPG, JPEG, or PNG image from the example dataset, and choose **Analyze MRI Image**.
 
-[http://127.0.0.1:8000](http://127.0.0.1:8000)
-
-API Documentation:
-
-[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-
-### 2. Start the Streamlit Frontend
-
-Open a second terminal, activate the virtual environment, and run:
+## Evaluation and Training
 
 ```bash
-streamlit run streamlit_app.py
+python -m src.evaluate
+python -m src.predict path/to/example.jpg
 ```
 
-Frontend URL:
+Evaluation writes the classification report, summary, and confusion matrix to `artifacts/evaluation/`. Running `python -m src.train` trains a new CNN and replaces `models/brain_tumor_cnn.keras`.
 
-[http://localhost:8501](http://localhost:8501)
+## Deploy on Streamlit Community Cloud
 
-### 3. Use the Application
+Push the project to GitHub and choose the repository and branch in Streamlit Community Cloud. Set the main file path to `streamlit_app.py` and select Python 3.12. The dashboard installs the packages in `requirements.txt` and downloads the approximately 287 MB model on first prediction. Try a sample JPG after the hosted app launches.
 
-1. Open the Streamlit application.
-2. Upload a brain MRI image.
-3. Submit the image for classification.
-4. View the predicted category and confidence score.
-
-## API Endpoint
-
-The FastAPI backend provides an image classification endpoint.
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | Checks whether the API is running. |
-| POST | `/predict` | Accepts an uploaded image and returns the predicted category and confidence score. |
-
-### Example Response
-
-```json
-{
-    "filename": "brain_mri.jpg",
-    "predicted_class": "meningioma",
-    "confidence": 99.32
-}
-```
-
-*Example response only. Actual predictions and confidence scores depend on the uploaded image.*
 ## Limitations
 
 - The model is trained on a specific brain MRI dataset.
